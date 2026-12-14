@@ -66,7 +66,7 @@ function heightAt(x,z){return Math.sin(x*.13)*.75+Math.cos(z*.12)*.55+Math.sin((
 function makeGround(){
  const g=new THREE.PlaneGeometry(WORLD,WORLD,SEG,SEG);g.rotateX(-Math.PI/2);
  const p=g.attributes.position;
- for(let k=0;k<p.count;k++){const x=p.getX(k),z=-p.getY(k);p.setY(k,heightAt(x,z))}
+ for(let k=0;k<p.count;k++){const x=p.getX(k),z=p.getZ(k);p.setY(k,heightAt(x,z))}
  g.computeVertexNormals();
  const mat=new THREE.MeshStandardMaterial({color:0x9b815e,roughness:1,flatShading:false});
  ground=new THREE.Mesh(g,mat);ground.receiveShadow=true;scene.add(ground);
@@ -110,7 +110,7 @@ function useTool(){
  const x=state.target.x,z=state.target.z;
  const p=ground.geometry.attributes.position;
  let changed=false;
- for(let k=0;k<p.count;k++){const dx=p.getX(k)-x,dz=-p.getY(k)-z,d=Math.hypot(dx,dz);if(d<3.2){const f=(1-d/3.2);const y=p.getY(k);if(state.tool==='dig'&&state.veh==='excavator'){p.setY(k,y-.16*f);changed=true}else if(state.tool==='smooth'||state.tool==='road'){const target=state.tool==='road'?.05:heightAt(p.getX(k),dz+z);p.setY(k,y+(target-y)*.35*f);changed=true}}}
+ for(let k=0;k<p.count;k++){const dx=p.getX(k)-x,dz=p.getZ(k)-z,d=Math.hypot(dx,dz);if(d<3.2){const f=(1-d/3.2);const y=p.getY(k);if(state.tool==='dig'&&state.veh==='excavator'){p.setY(k,y-.16*f);changed=true}else if(state.tool==='smooth'||state.tool==='road'){const target=state.tool==='road'?.05:heightAt(p.getX(k),p.getZ(k));p.setY(k,y+(target-y)*.35*f);changed=true}}}
  if(changed){p.needsUpdate=true;ground.geometry.computeVertexNormals();if(state.tool==='dig'&&state.veh==='excavator'){state.dirt+=2;bumpJob(0)}if(state.tool==='road'){state.gravel++;bumpJob(2)}updateUI()}
 }
 function bumpJob(n){const j=state.jobs[n];if(j&&j.p<j.n){j.p++;if(j.p===j.n)state.cash+=500;updateUI()}}
