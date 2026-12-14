@@ -21,7 +21,7 @@ button.active{border-color:#ffb12b;background:#59401e}
 </style>
 </head>
 <body>
-<div id="hud">💰 Cash: <b id="cash">1000</b><br>🟤 Dirt: <b id="dirt">0</b><br>⚪ Gravel: <b id="gravel">0</b><br>💎 Ore: <b id="ore">0</b><br>🪨 Rock: <b id="rock">0</b></div>
+<div id="hud">💰 Cash: <b id="cash">1000</b><br>🟤 Dirt: <b id="dirt">0</b><br>⚪ Gravel: <b id="gravel">0</b><br>💎 Ore: <b id="ore">0</b><br>🪨 Rock: <b id="rock">0</b><br>Speed: <b id="speed">0</b> km/h</div>
 <div id="quests"><b>JOBS</b><div id="jobList"></div></div>
 <div id="hint">WASD / touch arrows to drive · tap ground to use tool</div>
 <div id="drive">
@@ -42,7 +42,7 @@ button.active{border-color:#ffb12b;background:#59401e}
 (()=>{
 const $=s=>document.querySelector(s);
 const state={cash:1000,dirt:0,gravel:0,ore:0,rock:0,tool:'dig',veh:'truck',jobs:[{t:'Collect 10 dirt',n:10,p:0},{t:'Find 3 ore',n:3,p:0},{t:'Lay 12 road sections',n:12,p:0}]};
-let scene,camera,renderer,ground,car,arm,clock,ray,mouse;
+let scene,camera,renderer,ground,car,arm,clock,ray,mouse,velocity=0;
 const keys={},SIZE=64,WORLD=64,SEG=64;
 function makeBox(parent,x,y,z,sx,sy,sz,color){const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),new THREE.MeshStandardMaterial({color,roughness:.88}));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
 function makeWheel(parent,x,y,z){const m=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.28,12),new THREE.MeshStandardMaterial({color:0x202326,roughness:1}));m.rotation.z=Math.PI/2;m.position.set(x,y,z);m.castShadow=true;parent.add(m)}
@@ -53,11 +53,11 @@ function makeVehicle(type){
   makeBox(car,0,.95,0,2.1,.75,3.3,0xd5a12b);makeBox(car,0,1.75,-.72,1.75,1.05,1.25,0x354c59);makeBox(car,0,1.65,1.05,1.9,.18,1.45,0x9b742d);
   [-.95,.95].forEach(x=>[-1.05,1.05].forEach(z=>makeWheel(car,x,.42,z)));
  }else if(type==='dozer'){
-  makeBox(car,0,.95,0,2.25,1.05,2.6,0xd6a323);makeBox(car,0,1.8,-.25,1.5,.9,1.1,0x354c59);makeBox(car,0,.72,1.75,3,.75,.35,0x777e82);
+  makeBox(car,0,.95,0,2.25,1.05,2.6,0xd6a323);makeBox(car,0,1.8,-.25,1.5,.9,1.1,0x354c59);makeBox(car,0,.72,-1.75,3,.75,.35,0x777e82);
   [-1,1].forEach(x=>{makeBox(car,x,.48,0,.38,.72,3,0x30363a);for(let z=-1.1;z<=1.1;z+=.55)makeWheel(car,x*1.04,.45,z)});
  }else{
   makeBox(car,0,.75,0,2.15,.55,2.6,0x303a40);makeBox(car,0,1.35,-.2,1.25,1.05,1.25,0xe3ad25);makeBox(car,0,2.05,.15,.22,1.3,.22,0xe3ad25);
-  arm=new THREE.Group();arm.position.set(0,2.35,.2);car.add(arm);makeBox(arm,0,.35,.72,.24,.25,1.65,0xe5b32d);makeBox(arm,0,.02,1.48,.2,.2,1.15,0xe5b32d);makeBox(arm,0,-.3,2.02,.65,.42,.55,0x555d60);
+  arm=new THREE.Group();arm.position.set(0,2.35,-.2);car.add(arm);makeBox(arm,0,.35,-.72,.24,.25,1.65,0xe5b32d);makeBox(arm,0,.02,-1.48,.2,.2,1.15,0xe5b32d);makeBox(arm,0,-.3,-2.02,.65,.42,.55,0x555d60);
   [-.9,.9].forEach(x=>makeBox(car,x,.38,0,.32,.5,2.8,0x20272a));
  }
  car.position.set(0,0,8);scene.add(car);
@@ -118,7 +118,7 @@ function updateUI(){$('#cash').textContent=state.cash;$('#dirt').textContent=sta
 function loop(){
  requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.04);
  let move=0,turn=0;if(keys.w||keys.arrowup)move=1;if(keys.s||keys.arrowdown)move=-1;if(keys.a||keys.arrowleft)turn=1;if(keys.d||keys.arrowright)turn=-1;
- if(car){car.rotation.y+=turn*dt*1.8*Math.sign(move||1);const speed=state.veh==='dozer'?5:state.veh==='excavator'?3.2:7;car.position.x+=Math.sin(car.rotation.y)*move*speed*dt;car.position.z+=Math.cos(car.rotation.y)*move*speed*dt;car.position.x=Math.max(-29,Math.min(29,car.position.x));car.position.z=Math.max(-29,Math.min(29,car.position.z));car.position.y=heightAt(car.position.x,car.position.z);if(arm)arm.rotation.y=Math.sin(clock.elapsedTime*.7)*.12}
+ if(car){const maxSpeed=state.veh==='dozer'?4.5:state.veh==='excavator'?3:7.5;velocity+=(move*maxSpeed-velocity)*Math.min(1,dt*(move?2.8:1.8));if(Math.abs(velocity)<.025)velocity=0;if(Math.abs(velocity)>.08)car.rotation.y+=turn*dt*1.65*Math.sign(velocity);car.position.x-=Math.sin(car.rotation.y)*velocity*dt;car.position.z-=Math.cos(car.rotation.y)*velocity*dt;car.position.x=Math.max(-29,Math.min(29,car.position.x));car.position.z=Math.max(-29,Math.min(29,car.position.z));car.position.y=heightAt(car.position.x,car.position.z);if(arm)arm.rotation.y=Math.sin(clock.elapsedTime*.7)*.12;$('#speed').textContent=Math.round(Math.abs(velocity)*4)}
  const aim=new THREE.Vector3(car.position.x,0,car.position.z);const offset=new THREE.Vector3(0,21,25);camera.position.lerp(aim.clone().add(offset),.055);camera.lookAt(aim.x,0,aim.z);
  renderer.render(scene,camera);
 }
