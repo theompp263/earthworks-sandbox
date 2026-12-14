@@ -41,7 +41,7 @@ button.active{border-color:#ffb12b;background:#59401e}
 <script>
 (()=>{
 const $=s=>document.querySelector(s);
-const state={cash:1000,dirt:0,gravel:0,ore:0,rock:0,tool:'dig',veh:'truck',jobs:[{t:'Collect 10 dirt',n:10,p:0},{t:'Find 3 ore',n:3,p:0},{t:'Lay 12 road sections',n:12,p:0}]};
+const state={cash:1000,dirt:0,gravel:0,ore:0,rock:0,tool:'dig',veh:'truck',jobs:[{t:'Collect 10 dirt',n:10,p:0},{t:'Find 3 ore',n:3,p:0},{t:'Lay 12 road sections',n:12,p:0},{t:'Dig a drainage channel',n:8,p:0},{t:'Crush 5 rocks',n:5,p:0}]};
 let scene,camera,renderer,ground,car,arm,clock,ray,mouse,velocity=0;
 const keys={},SIZE=64,WORLD=64,SEG=64;let toastTimer=0;
 function makeBox(parent,x,y,z,sx,sy,sz,color){const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),new THREE.MeshStandardMaterial({color,roughness:.88}));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
@@ -99,7 +99,7 @@ function setup(){
  const sun=new THREE.DirectionalLight(0xffffff,1.1);sun.position.set(-25,40,20);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
  makeGround();addWorldProps();
  for(let n=0;n<34;n++){const x=(Math.random()-.5)*56,z=(Math.random()-.5)*56;if(Math.abs(x)>5||Math.abs(z)>14)addTree(x,z)}
- addNode(-8,2,'ore');addNode(10,-9,'ore');addNode(16,12,'ore');addNode(7,3,'rock');addNode(-14,-10,'rock');
+ addNode(-8,2,'ore');addNode(10,-9,'ore');addNode(16,12,'ore');addNode(7,3,'rock');addNode(-14,-10,'rock');addNode(-4,-18,'ore');addNode(20,-8,'rock');addNode(4,23,'rock');addNode(-25,3,'ore');addNode(25,-22,'rock');
  loadGame();makeVehicle(state.veh);ray=new THREE.Raycaster();mouse=new THREE.Vector2();clock=new THREE.Clock();
  addEvents();updateUI();resize();loop();
 }
@@ -113,8 +113,8 @@ function addEvents(){
  document.querySelectorAll('[data-tool]').forEach(btn=>btn.onclick=()=>{state.tool=btn.dataset.tool;document.querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('active',x===btn));showToast(state.tool.toUpperCase()+' selected')});
  $('#act').onclick=useTool;
  $('#save').onclick=()=>saveGame(true);
- $('#crush').onclick=()=>{if(state.rock>0){const n=state.rock;state.rock=0;state.gravel+=n*3;showToast('Crusher made '+(n*3)+' gravel');updateUI();saveGame(false)}else showToast('No rock to crush!')};
- $('#sell').onclick=()=>{const total=state.dirt*4+state.gravel*8+state.ore*75+state.rock*12;if(total>0){state.cash+=total;state.dirt=0;state.gravel=0;state.ore=0;state.rock=0;showToast('Sold materials for $'+total);updateUI();saveGame(false)}else showToast('Your load is empty')};
+ $('#crush').onclick=()=>{if(Math.hypot(car.position.x+22,car.position.z+19)>9){showToast('Drive to the crusher yard first');return}if(state.rock>0){const n=state.rock;state.rock=0;state.gravel+=n*3;state.jobs[4].p=Math.min(state.jobs[4].n,state.jobs[4].p+n);if(state.jobs[4].p===state.jobs[4].n)state.cash+=500;showToast('Crusher made '+(n*3)+' gravel');updateUI();saveGame(false)}else showToast('No rock to crush!')};
+ $('#sell').onclick=()=>{if(Math.hypot(car.position.x-22,car.position.z-20)>8){showToast('Drive to the marked depot pad to sell');return}const total=state.dirt*4+state.gravel*8+state.ore*75+state.rock*12;if(total>0){state.cash+=total;state.dirt=0;state.gravel=0;state.ore=0;state.rock=0;showToast('Sold materials for $'+total);updateUI();saveGame(false)}else showToast('Your load is empty')};
  renderer.domElement.addEventListener('pointerdown',e=>{
   if(e.target!==renderer.domElement)return;
   mouse.x=e.clientX/innerWidth*2-1;mouse.y=-(e.clientY/innerHeight)*2+1;ray.setFromCamera(mouse,camera);
@@ -139,7 +139,7 @@ function useTool(){
  const p=ground.geometry.attributes.position;
  let changed=false;
  for(let k=0;k<p.count;k++){const dx=p.getX(k)-x,dz=p.getZ(k)-z,d=Math.hypot(dx,dz);if(d<3.2){const f=(1-d/3.2);const y=p.getY(k);if(state.tool==='dig'&&state.veh==='excavator'){p.setY(k,y-.22*f);changed=true}else if(state.tool==='smooth'||state.tool==='road'){const target=state.tool==='road'?.05:heightAt(p.getX(k),p.getZ(k));p.setY(k,y+(target-y)*.35*f);changed=true}}}
- if(changed){p.needsUpdate=true;ground.geometry.computeVertexNormals();if(state.tool==='dig'&&state.veh==='excavator'){state.dirt+=2;bumpJob(0);showToast('Dirt collected')}if(state.tool==='road'){state.gravel++;bumpJob(2);showToast('Road section laid')}if(state.tool==='smooth')showToast('Ground levelled');updateUI();saveGame()}else showToast(state.tool==='dig'?'Select the excavator to dig':'Tool ready');
+ if(changed){p.needsUpdate=true;ground.geometry.computeVertexNormals();if(state.tool==='dig'&&state.veh==='excavator'){state.dirt+=2;bumpJob(0);if(x>-22&&x<-12&&z>12&&z<25){state.jobs[3].p=Math.min(state.jobs[3].n,state.jobs[3].p+1);if(state.jobs[3].p===state.jobs[3].n)state.cash+=500}showToast('Dirt collected')}if(state.tool==='road'){state.gravel++;bumpJob(2);showToast('Road section laid')}if(state.tool==='smooth')showToast('Ground levelled');updateUI();saveGame()}else showToast(state.tool==='dig'?'Select the excavator to dig':'Tool ready');
 }
 function bumpJob(n){const j=state.jobs[n];if(j&&j.p<j.n){j.p++;if(j.p===j.n){state.cash+=500;showToast('Job complete! +$500')};updateUI()}}
 function updateUI(){$('#cash').textContent=state.cash;$('#dirt').textContent=state.dirt;$('#gravel').textContent=state.gravel;$('#ore').textContent=state.ore;$('#rock').textContent=state.rock;$('#jobList').innerHTML=state.jobs.map(j=>(j.p>=j.n?'✓ ':'○ ')+j.t+' ('+j.p+'/'+j.n+')').join('<br>')}
