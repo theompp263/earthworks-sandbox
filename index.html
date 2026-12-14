@@ -107,7 +107,7 @@ function addEvents(){
  addEventListener('resize',resize);
  addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true});
  addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false});
- addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false)});
+ addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false)});addEventListener('beforeunload',()=>saveGame(false));
  document.querySelectorAll('[data-key]').forEach(btn=>{const k=btn.dataset.key;btn.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>btn.addEventListener(ev,()=>keys[k]=false))});
  document.querySelectorAll('[data-veh]').forEach(btn=>btn.onclick=()=>{state.veh=btn.dataset.veh;velocity=0;document.querySelectorAll('[data-veh]').forEach(x=>x.classList.toggle('active',x===btn));makeVehicle(state.veh);saveGame(false)});
  document.querySelectorAll('[data-tool]').forEach(btn=>btn.onclick=()=>{state.tool=btn.dataset.tool;document.querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('active',x===btn));showToast(state.tool.toUpperCase()+' selected')});
@@ -131,7 +131,7 @@ function addEvents(){
 }
 function showToast(msg){const t=$('#toast');t.textContent=msg;t.style.opacity=1;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.opacity=0,1800)}
 function saveGame(showMessage=true){try{const p=Array.from(ground.geometry.attributes.position.array);localStorage.setItem('earthworks-save',JSON.stringify({state:{cash:state.cash,dirt:state.dirt,gravel:state.gravel,ore:state.ore,rock:state.rock,tool:state.tool,veh:state.veh,jobs:state.jobs},terrain:p}));if(showMessage)showToast('Game saved on this device')}catch(e){if(showMessage)showToast('Could not save on this browser')}}
-function loadGame(){try{const raw=localStorage.getItem('earthworks-save');if(!raw)return;const data=JSON.parse(raw);if(data.state)Object.assign(state,data.state);if(data.terrain&&ground&&data.terrain.length===ground.geometry.attributes.position.array.length){ground.geometry.attributes.position.array.set(data.terrain);ground.geometry.attributes.position.needsUpdate=true;ground.geometry.computeVertexNormals()}}catch(e){console.warn('Save could not load',e)}}
+function loadGame(){try{const raw=localStorage.getItem('earthworks-save');if(!raw)return;const data=JSON.parse(raw);if(data.state)Object.assign(state,data.state);if(!Array.isArray(state.jobs)||state.jobs.length<5)state.jobs=[{t:'Collect 10 dirt',n:10,p:0},{t:'Find 3 ore',n:3,p:0},{t:'Lay 12 road sections',n:12,p:0},{t:'Dig a drainage channel',n:8,p:0},{t:'Crush 5 rocks',n:5,p:0}];if(data.terrain&&ground&&data.terrain.length===ground.geometry.attributes.position.array.length){ground.geometry.attributes.position.array.set(data.terrain);ground.geometry.attributes.position.needsUpdate=true;ground.geometry.computeVertexNormals()}}catch(e){console.warn('Save could not load',e)}}
 function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
 function useTool(){
  if(!state.target)return;
@@ -139,7 +139,7 @@ function useTool(){
  const p=ground.geometry.attributes.position;
  let changed=false;
  for(let k=0;k<p.count;k++){const dx=p.getX(k)-x,dz=p.getZ(k)-z,d=Math.hypot(dx,dz);if(d<3.2){const f=(1-d/3.2);const y=p.getY(k);if(state.tool==='dig'&&state.veh==='excavator'){p.setY(k,y-.22*f);changed=true}else if(state.tool==='smooth'||state.tool==='road'){const target=state.tool==='road'?.05:heightAt(p.getX(k),p.getZ(k));p.setY(k,y+(target-y)*.35*f);changed=true}}}
- if(changed){p.needsUpdate=true;ground.geometry.computeVertexNormals();if(state.tool==='dig'&&state.veh==='excavator'){state.dirt+=2;bumpJob(0);if(x>-22&&x<-12&&z>12&&z<25){state.jobs[3].p=Math.min(state.jobs[3].n,state.jobs[3].p+1);if(state.jobs[3].p===state.jobs[3].n)state.cash+=500}showToast('Dirt collected')}if(state.tool==='road'){state.gravel++;bumpJob(2);showToast('Road section laid')}if(state.tool==='smooth')showToast('Ground levelled');updateUI();saveGame()}else showToast(state.tool==='dig'?'Select the excavator to dig':'Tool ready');
+ if(changed){p.needsUpdate=true;ground.geometry.computeVertexNormals();if(state.tool==='dig'&&state.veh==='excavator'){state.dirt+=2;bumpJob(0);if(x>-22&&x<-12&&z>12&&z<25){state.jobs[3].p=Math.min(state.jobs[3].n,state.jobs[3].p+1);if(state.jobs[3].p===state.jobs[3].n){state.cash+=500;showToast('Drainage job complete! +$500')}}showToast('Dirt collected')}if(state.tool==='road'){state.gravel++;bumpJob(2);showToast('Road section laid')}if(state.tool==='smooth')showToast('Ground levelled');updateUI();saveGame()}else showToast(state.tool==='dig'?'Select the excavator to dig':'Tool ready');
 }
 function bumpJob(n){const j=state.jobs[n];if(j&&j.p<j.n){j.p++;if(j.p===j.n){state.cash+=500;showToast('Job complete! +$500')};updateUI()}}
 function updateUI(){$('#cash').textContent=state.cash;$('#dirt').textContent=state.dirt;$('#gravel').textContent=state.gravel;$('#ore').textContent=state.ore;$('#rock').textContent=state.rock;$('#jobList').innerHTML=state.jobs.map(j=>(j.p>=j.n?'✓ ':'○ ')+j.t+' ('+j.p+'/'+j.n+')').join('<br>')}
