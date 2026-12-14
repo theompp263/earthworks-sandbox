@@ -65,10 +65,10 @@ function makeVehicle(type){
 function heightAt(x,z){return Math.sin(x*.13)*.75+Math.cos(z*.12)*.55+Math.sin((x+z)*.08)*.35}
 function makeGround(){
  const g=new THREE.PlaneGeometry(WORLD,WORLD,SEG,SEG);g.rotateX(-Math.PI/2);
- const p=g.attributes.position;
- for(let k=0;k<p.count;k++){const x=p.getX(k),z=p.getZ(k);p.setY(k,heightAt(x,z))}
- g.computeVertexNormals();
- const mat=new THREE.MeshStandardMaterial({color:0x9b815e,roughness:1,flatShading:false});
+ const p=g.attributes.position,colors=[];
+ for(let k=0;k<p.count;k++){const x=p.getX(k),z=p.getZ(k),h=heightAt(x,z),shade=.9+Math.sin(x*.31+z*.17)*.08;p.setY(k,h);colors.push(.62*shade,.50*shade,.36*shade)}
+ g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();
+ const mat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,flatShading:false});
  ground=new THREE.Mesh(g,mat);ground.receiveShadow=true;scene.add(ground);
 }
 function addTree(x,z){
@@ -90,7 +90,7 @@ function setup(){
  makeGround();
  for(let n=0;n<34;n++){const x=(Math.random()-.5)*56,z=(Math.random()-.5)*56;if(Math.abs(x)>5||Math.abs(z)>14)addTree(x,z)}
  addNode(-8,2,'ore');addNode(10,-9,'ore');addNode(16,12,'ore');addNode(7,3,'rock');addNode(-14,-10,'rock');
- makeVehicle('truck');ray=new THREE.Raycaster();mouse=new THREE.Vector2();clock=new THREE.Clock();
+ loadGame();makeVehicle(state.veh);ray=new THREE.Raycaster();mouse=new THREE.Vector2();clock=new THREE.Clock();
  addEvents();updateUI();resize();loop();
 }
 function addEvents(){
@@ -104,7 +104,10 @@ function addEvents(){
  $('#sell').onclick=()=>{const total=state.dirt*4+state.gravel*8+state.ore*75+state.rock*12;if(total){state.cash+=total;state.dirt=state.gravel=state.ore=state.rock=0;showToast('Sold materials for }};
  renderer.domElement.addEventListener('pointerdown',e=>{if(e.target!==renderer.domElement)return;mouse.x=e.clientX/innerWidth*2-1;mouse.y=-(e.clientY/innerHeight)*2+1;ray.setFromCamera(mouse,camera);const hits=ray.intersectObjects(nodes.concat([ground]));if(hits.length){const h=hits[0];if(h.object.userData.type){if(state.veh==='excavator'){const t=h.object.userData.type;if(t==='ore'){state.ore++;bumpJob(1)}else state.rock++;scene.remove(h.object);nodes.splice(nodes.indexOf(h.object),1);showToast(t==='ore'?'Ore collected!':'Rock collected!');updateUI();saveGame()}}else{state.target=h.point;useTool()}}});
 }
-function showToast(msg){const t=$('#toast');t.textContent=msg;t.style.opacity=1;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.opacity=0,1800)}\nfunction saveGame(){try{const p=Array.from(ground.geometry.attributes.position.array);localStorage.setItem('earthworks-save',JSON.stringify({state:{cash:state.cash,dirt:state.dirt,gravel:state.gravel,ore:state.ore,rock:state.rock,tool:state.tool,veh:state.veh,jobs:state.jobs},terrain:p}));showToast('Game saved on this device')}catch(e){showToast('Could not save on this browser')}}\nfunction loadGame(){try{const raw=localStorage.getItem('earthworks-save');if(!raw)return;const data=JSON.parse(raw);if(data.state)Object.assign(state,data.state);if(data.terrain&&ground&&data.terrain.length===ground.geometry.attributes.position.array.length){ground.geometry.attributes.position.array.set(data.terrain);ground.geometry.attributes.position.needsUpdate=true;ground.geometry.computeVertexNormals()}}catch(e){console.warn('Save could not load',e)}}\nfunction resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
+function showToast(msg){const t=$('#toast');t.textContent=msg;t.style.opacity=1;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.opacity=0,1800)}
+function saveGame(showMessage=true){try{const p=Array.from(ground.geometry.attributes.position.array);localStorage.setItem('earthworks-save',JSON.stringify({state:{cash:state.cash,dirt:state.dirt,gravel:state.gravel,ore:state.ore,rock:state.rock,tool:state.tool,veh:state.veh,jobs:state.jobs},terrain:p}));if(showMessage)showToast('Game saved on this device')}catch(e){if(showMessage)showToast('Could not save on this browser')}}
+function loadGame(){try{const raw=localStorage.getItem('earthworks-save');if(!raw)return;const data=JSON.parse(raw);if(data.state)Object.assign(state,data.state);if(data.terrain&&ground&&data.terrain.length===ground.geometry.attributes.position.array.length){ground.geometry.attributes.position.array.set(data.terrain);ground.geometry.attributes.position.needsUpdate=true;ground.geometry.computeVertexNormals()}}catch(e){console.warn('Save could not load',e)}}
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
 function useTool(){
  if(!state.target)return;
  const x=state.target.x,z=state.target.z;
@@ -120,7 +123,7 @@ function loop(){
  let move=0,turn=0;if(keys.w||keys.arrowup)move=1;if(keys.s||keys.arrowdown)move=-1;if(keys.a||keys.arrowleft)turn=1;if(keys.d||keys.arrowright)turn=-1;
  if(car){const maxSpeed=state.veh==='dozer'?4.5:state.veh==='excavator'?3:7.5;velocity+=(move*maxSpeed-velocity)*Math.min(1,dt*(move?2.8:1.8));if(Math.abs(velocity)<.025)velocity=0;if(Math.abs(velocity)>.08)car.rotation.y+=turn*dt*1.65*Math.sign(velocity);car.position.x-=Math.sin(car.rotation.y)*velocity*dt;car.position.z-=Math.cos(car.rotation.y)*velocity*dt;car.position.x=Math.max(-29,Math.min(29,car.position.x));car.position.z=Math.max(-29,Math.min(29,car.position.z));car.position.y=heightAt(car.position.x,car.position.z);if(arm){if(keys.q)arm.rotation.x=Math.min(.8,arm.rotation.x+dt*1.1);if(keys.e)arm.rotation.x=Math.max(-.8,arm.rotation.x-dt*1.1);}$('#speed').textContent=Math.round(Math.abs(velocity)*4)}
  const aim=new THREE.Vector3(car.position.x,0,car.position.z);const offset=new THREE.Vector3(0,21,25);camera.position.lerp(aim.clone().add(offset),.055);camera.lookAt(aim.x,0,aim.z);
- renderer.render(scene,camera);if(Math.floor(clock.elapsedTime)%25===0&&Math.abs(clock.elapsedTime-Math.floor(clock.elapsedTime))<.02)saveGame();
+ renderer.render(scene,camera);if(Math.floor(clock.elapsedTime)%25===0&&Math.abs(clock.elapsedTime-Math.floor(clock.elapsedTime))<.02)saveGame(false);
 }
 try{setup()}catch(e){document.body.innerHTML='<div style="padding:24px;color:white">Game load error: '+e.message+'</div>'}
 })();
@@ -129,7 +132,10 @@ try{setup()}catch(e){document.body.innerHTML='<div style="padding:24px;color:whi
 </html>+total);updateUI();saveGame()}};
  renderer.domElement.addEventListener('pointerdown',e=>{if(e.target!==renderer.domElement)return;mouse.x=e.clientX/innerWidth*2-1;mouse.y=-(e.clientY/innerHeight)*2+1;ray.setFromCamera(mouse,camera);const hits=ray.intersectObjects(nodes.concat([ground]));if(hits.length){const h=hits[0];if(h.object.userData.type){if(state.veh==='excavator'){const t=h.object.userData.type;if(t==='ore'){state.ore++;bumpJob(1)}else state.rock++;scene.remove(h.object);nodes.splice(nodes.indexOf(h.object),1);showToast(t==='ore'?'Ore collected!':'Rock collected!');updateUI();saveGame()}}else{state.target=h.point;useTool()}}});
 }
-function showToast(msg){const t=$('#toast');t.textContent=msg;t.style.opacity=1;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.opacity=0,1800)}\nfunction saveGame(){try{const p=Array.from(ground.geometry.attributes.position.array);localStorage.setItem('earthworks-save',JSON.stringify({state:{cash:state.cash,dirt:state.dirt,gravel:state.gravel,ore:state.ore,rock:state.rock,tool:state.tool,veh:state.veh,jobs:state.jobs},terrain:p}));showToast('Game saved on this device')}catch(e){showToast('Could not save on this browser')}}\nfunction loadGame(){try{const raw=localStorage.getItem('earthworks-save');if(!raw)return;const data=JSON.parse(raw);if(data.state)Object.assign(state,data.state);if(data.terrain&&ground&&data.terrain.length===ground.geometry.attributes.position.array.length){ground.geometry.attributes.position.array.set(data.terrain);ground.geometry.attributes.position.needsUpdate=true;ground.geometry.computeVertexNormals()}}catch(e){console.warn('Save could not load',e)}}\nfunction resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
+function showToast(msg){const t=$('#toast');t.textContent=msg;t.style.opacity=1;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.opacity=0,1800)}
+function saveGame(){try{const p=Array.from(ground.geometry.attributes.position.array);localStorage.setItem('earthworks-save',JSON.stringify({state:{cash:state.cash,dirt:state.dirt,gravel:state.gravel,ore:state.ore,rock:state.rock,tool:state.tool,veh:state.veh,jobs:state.jobs},terrain:p}));showToast('Game saved on this device')}catch(e){showToast('Could not save on this browser')}}
+function loadGame(){try{const raw=localStorage.getItem('earthworks-save');if(!raw)return;const data=JSON.parse(raw);if(data.state)Object.assign(state,data.state);if(data.terrain&&ground&&data.terrain.length===ground.geometry.attributes.position.array.length){ground.geometry.attributes.position.array.set(data.terrain);ground.geometry.attributes.position.needsUpdate=true;ground.geometry.computeVertexNormals()}}catch(e){console.warn('Save could not load',e)}}
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
 function useTool(){
  if(!state.target)return;
  const x=state.target.x,z=state.target.z;
