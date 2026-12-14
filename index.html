@@ -15,7 +15,7 @@ button.active{border-color:#ffb12b;background:#59401e}
 #drive{position:fixed;left:14px;bottom:100px;z-index:6;display:grid;grid-template-columns:52px 52px 52px;grid-template-rows:48px 48px;gap:5px}
 #drive button{font-size:18px;padding:4px;background:#182a32cc}
 #drive .up{grid-column:2;grid-row:1}#drive .left{grid-column:1;grid-row:2}#drive .down{grid-column:2;grid-row:2}#drive .right{grid-column:3;grid-row:2}
-#act{position:fixed;right:16px;bottom:115px;z-index:6;width:78px;height:78px;border-radius:50%;background:#a85c18dd;font-size:13px}
+#act{position:fixed;right:16px;bottom:115px;z-index:6;width:78px;height:78px;border-radius:50%;background:#a85c18dd;font-size:13px}#armkeys{position:fixed;right:14px;bottom:205px;z-index:6;display:flex;gap:5px}#armkeys button{width:42px;height:42px;padding:2px;background:#182a32dd}#bar button{min-width:72px}#toast{position:fixed;left:50%;bottom:82px;transform:translateX(-50%);z-index:8;color:#fff;background:#182a32ee;padding:8px 12px;border-radius:8px;font-size:12px;opacity:0;transition:opacity .2s;pointer-events:none}
 #hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;color:#fff;background:#172832aa;padding:8px 12px;border-radius:8px;font-size:12px;pointer-events:none}
 @media(min-width:850px){#drive{left:22px;bottom:95px}#act{right:25px;bottom:105px}}
 </style>
@@ -27,7 +27,7 @@ button.active{border-color:#ffb12b;background:#59401e}
 <div id="drive">
 <button class="up" data-key="w">▲</button><button class="left" data-key="a">◀</button><button class="down" data-key="s">▼</button><button class="right" data-key="d">▶</button>
 </div>
-<button id="act">USE TOOL</button>
+<div id="armkeys"><button data-key="q">ARM −</button><button data-key="e">ARM +</button></div><button id="act">USE TOOL</button><div id="toast"></div>
 <div id="bar">
 <button data-veh="truck" class="active">TRUCK</button>
 <button data-veh="excavator">EXCAVATOR</button>
@@ -35,7 +35,7 @@ button.active{border-color:#ffb12b;background:#59401e}
 <button data-tool="dig" class="active">DIG</button>
 <button data-tool="smooth">SMOOTH</button>
 <button data-tool="road">ROAD</button>
-<button id="sell">SELL LOAD</button>
+<button id="sell">SELL LOAD</button><button id="crush">CRUSH ROCK</button><button id="save">SAVE</button>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -43,7 +43,7 @@ button.active{border-color:#ffb12b;background:#59401e}
 const $=s=>document.querySelector(s);
 const state={cash:1000,dirt:0,gravel:0,ore:0,rock:0,tool:'dig',veh:'truck',jobs:[{t:'Collect 10 dirt',n:10,p:0},{t:'Find 3 ore',n:3,p:0},{t:'Lay 12 road sections',n:12,p:0}]};
 let scene,camera,renderer,ground,car,arm,clock,ray,mouse,velocity=0;
-const keys={},SIZE=64,WORLD=64,SEG=64;
+const keys={},SIZE=64,WORLD=64,SEG=64;let toastTimer=0;
 function makeBox(parent,x,y,z,sx,sy,sz,color){const m=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),new THREE.MeshStandardMaterial({color,roughness:.88}));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
 function makeWheel(parent,x,y,z){const m=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.28,12),new THREE.MeshStandardMaterial({color:0x202326,roughness:1}));m.rotation.z=Math.PI/2;m.position.set(x,y,z);m.castShadow=true;parent.add(m)}
 function makeVehicle(type){
@@ -72,8 +72,8 @@ function makeGround(){
  ground=new THREE.Mesh(g,mat);ground.receiveShadow=true;scene.add(ground);
 }
 function addTree(x,z){
- const h=1.8+Math.random()*1.3;const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.13,.2,h,6),new THREE.MeshStandardMaterial({color:0x60432b}));trunk.position.set(x,h/2,z);scene.add(trunk);
- const top=new THREE.Mesh(new THREE.ConeGeometry(.9,h*1.1,7),new THREE.MeshStandardMaterial({color:0x315e37}));top.position.set(x,h*.95,z);scene.add(top);
+ const h=1.8+Math.random()*1.3;const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.13,.2,h,6),new THREE.MeshStandardMaterial({color:0x60432b}));trunk.position.set(x,heightAt(x,z)+h/2,z);scene.add(trunk);
+ const top=new THREE.Mesh(new THREE.ConeGeometry(.9,h*1.1,7),new THREE.MeshStandardMaterial({color:0x315e37}));top.position.set(x,heightAt(x,z)+h*.95,z);scene.add(top);
 }
 const nodes=[];
 function addNode(x,z,type){
@@ -100,27 +100,52 @@ function addEvents(){
  document.querySelectorAll('[data-key]').forEach(b=>{const k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
  document.querySelectorAll('[data-veh]').forEach(b=>b.onclick=()=>{state.veh=b.dataset.veh;document.querySelectorAll('[data-veh]').forEach(x=>x.classList.toggle('active',x===b));makeVehicle(state.veh)});
  document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{state.tool=b.dataset.tool;document.querySelectorAll('[data-tool]').forEach(x=>x.classList.toggle('active',x===b))});
- $('#act').onclick=useTool;
- $('#sell').onclick=()=>{const total=state.dirt*4+state.gravel*8+state.ore*75+state.rock*12;if(total){state.cash+=total;state.dirt=state.gravel=state.ore=state.rock=0;updateUI()}};
- renderer.domElement.addEventListener('pointerdown',e=>{if(e.target!==renderer.domElement)return;mouse.x=e.clientX/innerWidth*2-1;mouse.y=-(e.clientY/innerHeight)*2+1;ray.setFromCamera(mouse,camera);const hits=ray.intersectObjects(nodes.concat([ground]));if(hits.length){const h=hits[0];if(h.object.userData.type){if(state.veh==='excavator'){const t=h.object.userData.type;if(t==='ore'){state.ore++;bumpJob(1)}else state.rock++;scene.remove(h.object);nodes.splice(nodes.indexOf(h.object),1);updateUI()}}else{state.target=h.point;useTool()}}});
+ $('#act').onclick=useTool;\n $('#save').onclick=saveGame;\n $('#crush').onclick=()=>{if(state.rock>0){const n=state.rock;state.rock=0;state.gravel+=n*3;showToast('Crusher made '+(n*3)+' gravel');updateUI();saveGame()}else showToast('No rock to crush!')};
+ $('#sell').onclick=()=>{const total=state.dirt*4+state.gravel*8+state.ore*75+state.rock*12;if(total){state.cash+=total;state.dirt=state.gravel=state.ore=state.rock=0;showToast('Sold materials for }};
+ renderer.domElement.addEventListener('pointerdown',e=>{if(e.target!==renderer.domElement)return;mouse.x=e.clientX/innerWidth*2-1;mouse.y=-(e.clientY/innerHeight)*2+1;ray.setFromCamera(mouse,camera);const hits=ray.intersectObjects(nodes.concat([ground]));if(hits.length){const h=hits[0];if(h.object.userData.type){if(state.veh==='excavator'){const t=h.object.userData.type;if(t==='ore'){state.ore++;bumpJob(1)}else state.rock++;scene.remove(h.object);nodes.splice(nodes.indexOf(h.object),1);showToast(t==='ore'?'Ore collected!':'Rock collected!');updateUI();saveGame()}}else{state.target=h.point;useTool()}}});
 }
-function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
+function showToast(msg){const t=$('#toast');t.textContent=msg;t.style.opacity=1;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.opacity=0,1800)}\nfunction saveGame(){try{const p=Array.from(ground.geometry.attributes.position.array);localStorage.setItem('earthworks-save',JSON.stringify({state:{cash:state.cash,dirt:state.dirt,gravel:state.gravel,ore:state.ore,rock:state.rock,tool:state.tool,veh:state.veh,jobs:state.jobs},terrain:p}));showToast('Game saved on this device')}catch(e){showToast('Could not save on this browser')}}\nfunction loadGame(){try{const raw=localStorage.getItem('earthworks-save');if(!raw)return;const data=JSON.parse(raw);if(data.state)Object.assign(state,data.state);if(data.terrain&&ground&&data.terrain.length===ground.geometry.attributes.position.array.length){ground.geometry.attributes.position.array.set(data.terrain);ground.geometry.attributes.position.needsUpdate=true;ground.geometry.computeVertexNormals()}}catch(e){console.warn('Save could not load',e)}}\nfunction resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
 function useTool(){
  if(!state.target)return;
  const x=state.target.x,z=state.target.z;
  const p=ground.geometry.attributes.position;
  let changed=false;
- for(let k=0;k<p.count;k++){const dx=p.getX(k)-x,dz=p.getZ(k)-z,d=Math.hypot(dx,dz);if(d<3.2){const f=(1-d/3.2);const y=p.getY(k);if(state.tool==='dig'&&state.veh==='excavator'){p.setY(k,y-.16*f);changed=true}else if(state.tool==='smooth'||state.tool==='road'){const target=state.tool==='road'?.05:heightAt(p.getX(k),p.getZ(k));p.setY(k,y+(target-y)*.35*f);changed=true}}}
- if(changed){p.needsUpdate=true;ground.geometry.computeVertexNormals();if(state.tool==='dig'&&state.veh==='excavator'){state.dirt+=2;bumpJob(0)}if(state.tool==='road'){state.gravel++;bumpJob(2)}updateUI()}
+ for(let k=0;k<p.count;k++){const dx=p.getX(k)-x,dz=p.getZ(k)-z,d=Math.hypot(dx,dz);if(d<3.2){const f=(1-d/3.2);const y=p.getY(k);if(state.tool==='dig'&&state.veh==='excavator'){p.setY(k,y-.22*f);changed=true}else if(state.tool==='smooth'||state.tool==='road'){const target=state.tool==='road'?.05:heightAt(p.getX(k),p.getZ(k));p.setY(k,y+(target-y)*.35*f);changed=true}}}
+ if(changed){p.needsUpdate=true;ground.geometry.computeVertexNormals();if(state.tool==='dig'&&state.veh==='excavator'){state.dirt+=2;bumpJob(0);showToast('Dirt collected')}if(state.tool==='road'){state.gravel++;bumpJob(2);showToast('Road section laid')}if(state.tool==='smooth')showToast('Ground levelled');updateUI();saveGame()}else showToast(state.tool==='dig'?'Select the excavator to dig':'Tool ready');
+}
+function bumpJob(n){const j=state.jobs[n];if(j&&j.p<j.n){j.p++;if(j.p===j.n){state.cash+=500;showToast('Job complete! +$500')};updateUI()}}
+function updateUI(){$('#cash').textContent=state.cash;$('#dirt').textContent=state.dirt;$('#gravel').textContent=state.gravel;$('#ore').textContent=state.ore;$('#rock').textContent=state.rock;$('#jobList').innerHTML=state.jobs.map(j=>(j.p>=j.n?'✓ ':'○ ')+j.t+' ('+j.p+'/'+j.n+')').join('<br>')}
+function loop(){
+ requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.04);
+ let move=0,turn=0;if(keys.w||keys.arrowup)move=1;if(keys.s||keys.arrowdown)move=-1;if(keys.a||keys.arrowleft)turn=1;if(keys.d||keys.arrowright)turn=-1;
+ if(car){const maxSpeed=state.veh==='dozer'?4.5:state.veh==='excavator'?3:7.5;velocity+=(move*maxSpeed-velocity)*Math.min(1,dt*(move?2.8:1.8));if(Math.abs(velocity)<.025)velocity=0;if(Math.abs(velocity)>.08)car.rotation.y+=turn*dt*1.65*Math.sign(velocity);car.position.x-=Math.sin(car.rotation.y)*velocity*dt;car.position.z-=Math.cos(car.rotation.y)*velocity*dt;car.position.x=Math.max(-29,Math.min(29,car.position.x));car.position.z=Math.max(-29,Math.min(29,car.position.z));car.position.y=heightAt(car.position.x,car.position.z);if(arm){if(keys.q)arm.rotation.x=Math.min(.8,arm.rotation.x+dt*1.1);if(keys.e)arm.rotation.x=Math.max(-.8,arm.rotation.x-dt*1.1);}$('#speed').textContent=Math.round(Math.abs(velocity)*4)}
+ const aim=new THREE.Vector3(car.position.x,0,car.position.z);const offset=new THREE.Vector3(0,21,25);camera.position.lerp(aim.clone().add(offset),.055);camera.lookAt(aim.x,0,aim.z);
+ renderer.render(scene,camera);if(Math.floor(clock.elapsedTime)%25===0&&Math.abs(clock.elapsedTime-Math.floor(clock.elapsedTime))<.02)saveGame();
+}
+try{setup()}catch(e){document.body.innerHTML='<div style="padding:24px;color:white">Game load error: '+e.message+'</div>'}
+})();
+</script>
+</body>
+</html>+total);updateUI();saveGame()}};
+ renderer.domElement.addEventListener('pointerdown',e=>{if(e.target!==renderer.domElement)return;mouse.x=e.clientX/innerWidth*2-1;mouse.y=-(e.clientY/innerHeight)*2+1;ray.setFromCamera(mouse,camera);const hits=ray.intersectObjects(nodes.concat([ground]));if(hits.length){const h=hits[0];if(h.object.userData.type){if(state.veh==='excavator'){const t=h.object.userData.type;if(t==='ore'){state.ore++;bumpJob(1)}else state.rock++;scene.remove(h.object);nodes.splice(nodes.indexOf(h.object),1);showToast(t==='ore'?'Ore collected!':'Rock collected!');updateUI();saveGame()}}else{state.target=h.point;useTool()}}});
+}
+function showToast(msg){const t=$('#toast');t.textContent=msg;t.style.opacity=1;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.opacity=0,1800)}\nfunction saveGame(){try{const p=Array.from(ground.geometry.attributes.position.array);localStorage.setItem('earthworks-save',JSON.stringify({state:{cash:state.cash,dirt:state.dirt,gravel:state.gravel,ore:state.ore,rock:state.rock,tool:state.tool,veh:state.veh,jobs:state.jobs},terrain:p}));showToast('Game saved on this device')}catch(e){showToast('Could not save on this browser')}}\nfunction loadGame(){try{const raw=localStorage.getItem('earthworks-save');if(!raw)return;const data=JSON.parse(raw);if(data.state)Object.assign(state,data.state);if(data.terrain&&ground&&data.terrain.length===ground.geometry.attributes.position.array.length){ground.geometry.attributes.position.array.set(data.terrain);ground.geometry.attributes.position.needsUpdate=true;ground.geometry.computeVertexNormals()}}catch(e){console.warn('Save could not load',e)}}\nfunction resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
+function useTool(){
+ if(!state.target)return;
+ const x=state.target.x,z=state.target.z;
+ const p=ground.geometry.attributes.position;
+ let changed=false;
+ for(let k=0;k<p.count;k++){const dx=p.getX(k)-x,dz=p.getZ(k)-z,d=Math.hypot(dx,dz);if(d<3.2){const f=(1-d/3.2);const y=p.getY(k);if(state.tool==='dig'&&state.veh==='excavator'){p.setY(k,y-.22*f);changed=true}else if(state.tool==='smooth'||state.tool==='road'){const target=state.tool==='road'?.05:heightAt(p.getX(k),p.getZ(k));p.setY(k,y+(target-y)*.35*f);changed=true}}}
+ if(changed){p.needsUpdate=true;ground.geometry.computeVertexNormals();if(state.tool==='dig'&&state.veh==='excavator'){state.dirt+=2;bumpJob(0);showToast('Dirt collected')}if(state.tool==='road'){state.gravel++;bumpJob(2);showToast('Road section laid')}if(state.tool==='smooth')showToast('Ground levelled');updateUI();saveGame()}else showToast(state.tool==='dig'?'Select the excavator to dig':'Tool ready');
 }
 function bumpJob(n){const j=state.jobs[n];if(j&&j.p<j.n){j.p++;if(j.p===j.n)state.cash+=500;updateUI()}}
 function updateUI(){$('#cash').textContent=state.cash;$('#dirt').textContent=state.dirt;$('#gravel').textContent=state.gravel;$('#ore').textContent=state.ore;$('#rock').textContent=state.rock;$('#jobList').innerHTML=state.jobs.map(j=>(j.p>=j.n?'✓ ':'○ ')+j.t+' ('+j.p+'/'+j.n+')').join('<br>')}
 function loop(){
  requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.04);
  let move=0,turn=0;if(keys.w||keys.arrowup)move=1;if(keys.s||keys.arrowdown)move=-1;if(keys.a||keys.arrowleft)turn=1;if(keys.d||keys.arrowright)turn=-1;
- if(car){const maxSpeed=state.veh==='dozer'?4.5:state.veh==='excavator'?3:7.5;velocity+=(move*maxSpeed-velocity)*Math.min(1,dt*(move?2.8:1.8));if(Math.abs(velocity)<.025)velocity=0;if(Math.abs(velocity)>.08)car.rotation.y+=turn*dt*1.65*Math.sign(velocity);car.position.x-=Math.sin(car.rotation.y)*velocity*dt;car.position.z-=Math.cos(car.rotation.y)*velocity*dt;car.position.x=Math.max(-29,Math.min(29,car.position.x));car.position.z=Math.max(-29,Math.min(29,car.position.z));car.position.y=heightAt(car.position.x,car.position.z);if(arm)arm.rotation.y=Math.sin(clock.elapsedTime*.7)*.12;$('#speed').textContent=Math.round(Math.abs(velocity)*4)}
+ if(car){const maxSpeed=state.veh==='dozer'?4.5:state.veh==='excavator'?3:7.5;velocity+=(move*maxSpeed-velocity)*Math.min(1,dt*(move?2.8:1.8));if(Math.abs(velocity)<.025)velocity=0;if(Math.abs(velocity)>.08)car.rotation.y+=turn*dt*1.65*Math.sign(velocity);car.position.x-=Math.sin(car.rotation.y)*velocity*dt;car.position.z-=Math.cos(car.rotation.y)*velocity*dt;car.position.x=Math.max(-29,Math.min(29,car.position.x));car.position.z=Math.max(-29,Math.min(29,car.position.z));car.position.y=heightAt(car.position.x,car.position.z);if(arm){if(keys.q)arm.rotation.x=Math.min(.8,arm.rotation.x+dt*1.1);if(keys.e)arm.rotation.x=Math.max(-.8,arm.rotation.x-dt*1.1);}$('#speed').textContent=Math.round(Math.abs(velocity)*4)}
  const aim=new THREE.Vector3(car.position.x,0,car.position.z);const offset=new THREE.Vector3(0,21,25);camera.position.lerp(aim.clone().add(offset),.055);camera.lookAt(aim.x,0,aim.z);
- renderer.render(scene,camera);
+ renderer.render(scene,camera);if(Math.floor(clock.elapsedTime)%25===0&&Math.abs(clock.elapsedTime-Math.floor(clock.elapsedTime))<.02)saveGame();
 }
 try{setup()}catch(e){document.body.innerHTML='<div style="padding:24px;color:white">Game load error: '+e.message+'</div>'}
 })();
